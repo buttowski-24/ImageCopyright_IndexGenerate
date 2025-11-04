@@ -1,8 +1,15 @@
+//========//
+//v1 - Image Copyright info index generate tool
+//Captures image position on the page based on other images & No. of occurences present in the page
+//========//
+
 var appArrays = [];
 var myDGraphics = {};
 var myNoCpyDGraphics = {};
 var pageImages = {};
-var abbreviations =  {
+
+
+var abbreviations = {
     "left": "l",
     "right": "r",
     "bottom": "b",
@@ -10,8 +17,7 @@ var abbreviations =  {
     "middle": "m",
     "left_bottom": "lb",
     "right_bottom": "rb",
-    "right_middle_bottom": "rmb",
-    "right_middle_outside": "rmo",
+    "right_middle": "rm",
     "right_outside": "ro",
     "left_middle": "lm",
     "outside": "o"
@@ -69,6 +75,7 @@ if (appArrays.length > 0) {
 
         CollectGenericImages()
         CollectMasterImages()
+        pgPos()
 
         myDoc.close(SaveOptions.NO);
     }
@@ -86,6 +93,7 @@ SpnDoc.zeroPoint = [0, 0];
 var IndXFrm = SpnDoc.pages[0].textFrames.add({
     geometricBounds: [SpnDoc.pages[0].marginPreferences.top, SpnDoc.pages[0].marginPreferences.left, SpnDoc.documentPreferences.pageHeight - SpnDoc.pages[0].marginPreferences.bottom, SpnDoc.documentPreferences.pageWidth - SpnDoc.pages[0].marginPreferences.right],
 });
+
 
 for (var key in myDGraphics) {
     var pageCount = {};
@@ -107,9 +115,13 @@ for (var key in myDGraphics) {
 
     for (var pg in pageCount) {
         if (pageCount[pg] > 1) {
-            details.push(pg + ' (' + pageCount[pg] + 'x)');
+            details.push(pg + ' ' + myDGraphics[key].pos +' (' + pageCount[pg] + 'x)');
         } else {
-            details.push(pg);
+            if(myDGraphics[key].pos != ''){
+                details.push(pg + ' ' + myDGraphics[key].pos);
+            }else{
+                details.push(pg)
+            }
         }
     }
 
@@ -154,7 +166,7 @@ var myNewStory = IndXFrm.parentStory;
 myExtension = ".rtf"
 
 myNewStory.exportFile(ExportFormat.RTF, File(myParentFolder+'/ImageCopyright_Index'+ myExtension));
-alert('Image Copyright Index Generated Successfully!\rReport saved at:\r'+myParentFolder);
+alert('Image Copyright Index Generated Successfully!\rReport saved at:\r'+myParentFolder+'/ImageCopyright_Index'+myExtension);
 
 //Collect generic images
 function CollectGenericImages() {
@@ -163,7 +175,7 @@ function CollectGenericImages() {
         var graphNm = alGr.itemLink.name;
         var graphLoc = alGr.itemLink.filePath;
 
-        if (alGr.parent.parent instanceof MasterSpread || graphLoc.match(/\/Images\/Common/i)) { continue }
+        if (alGr.parent.parent instanceof MasterSpread || graphLoc.match(/\/Common|\:common/i)) { continue }
 
         var cpyrt = alGr.itemLink.linkXmp.copyrightNotice;
         try {
@@ -171,8 +183,12 @@ function CollectGenericImages() {
         } catch (error) {
             var graPage = 'PB/Overset'
         }
-        var grphcPgBnds = alGr.itemLink.parent.parentPage.bounds
-        var grphcGBnds = alGr.itemLink.parent.geometricBounds
+        try {
+            var grphcGBnds = alGr.itemLink.parent.geometricBounds
+        } catch (error) {
+            alert('Overset available in the document. Please check');
+            exit(0)
+        }
 
         if (cpyrt == '') {
             if (myNoCpyDGraphics[graphNm] == undefined) {
@@ -187,6 +203,7 @@ function CollectGenericImages() {
         }
         myDGraphics[cpyrt].push(graPage);
         myDGraphics[cpyrt].mybnds = grphcGBnds;
+        myDGraphics[cpyrt].pos = ''
     }
 }
 
@@ -207,7 +224,7 @@ function CollectMasterImages() {
                     var graphNm = mstrImage.itemLink.name;
                     var graphLoc = mstrImage.itemLink.filePath;
 
-                    if (graphLoc.match(/\/Images\/Common/i)) { continue }
+                    if (graphLoc.match(/\/Common|\:common/i)) { continue }
 
                     var cpyrt = mstrImage.itemLink.linkXmp.copyrightNotice;
                     var graPage = myPg.name;
@@ -223,6 +240,7 @@ function CollectMasterImages() {
                         myDGraphics[cpyrt] = [];
                     }
                     myDGraphics[cpyrt].push(graPage);
+                    myDGraphics[cpyrt].pos = ''
                 }
             }
 
@@ -238,5 +256,109 @@ function isEmptyObject(myObj) {
             isEmpty = false;
             break;
         }
+    }
+}
+
+function pgPos() {
+    for (var p = 0; p < myPgs.length; p++) {
+        var myPg = myPgs[p];
+        var PrGrphs = {};
+        var PrGrphsAr = [];
+        var grphs = myPg.allGraphics;
+        var label = "";
+        
+        if (grphs.length < 2) { continue }
+        var fig = 0;
+        for (var g = 0; g < grphs.length; g++) {
+            var grph = grphs[g];
+            var graphLoc = grph.itemLink.filePath;
+            if (graphLoc.match(/\/Common|\:common/i)) { continue }
+            fig++;
+
+            if (grph.parent.geometricBounds[0] < (pgTop - 18)) {
+                if (PrGrphs['top'] == undefined) {
+                    PrGrphs['top'] = []
+                }
+                PrGrphs['top'].push(grph)
+                PrGrphsAr.push(grph)
+            }
+            else if (grph.parent.geometricBounds[0] < (pgBot - 18) && grph.parent.geometricBounds[0] <= (pgVMid - 18)) {
+                if (PrGrphs['middle'] == undefined) {
+                    PrGrphs['middle'] = []
+                }
+                PrGrphs['middle'].push(grph)
+                PrGrphsAr.push(grph)
+            }
+            else if (grph.parent.geometricBounds[0] > (pgTop - 18) && grph.parent.geometricBounds[0] > (pgVMid - 18)) {
+                if (PrGrphs['bottom'] == undefined) {
+                    PrGrphs['bottom'] = []
+                }
+                PrGrphs['bottom'].push(grph)
+                PrGrphsAr.push(grph)
+            }
+        }
+        if (PrGrphsAr.length < 2) { continue }
+
+        var count = 0;
+        for (var key in PrGrphs) {
+            if (PrGrphs.hasOwnProperty(key)) {
+                count++;
+            }
+        }
+
+        for (var key in PrGrphs) {
+
+            var graphs = PrGrphs[key];
+
+            if (graphs.length == 1) { 
+                myDGraphics[graphs[0].itemLink.linkXmp.copyrightNotice].pos = abbreviations[key]
+                // $.writeln(abbreviations[key] + ' (.) ' + graphs[0].itemLink.name); 
+                continue 
+            }
+
+            graphs.sort(function (a, b) {
+                return a.geometricBounds[1] - b.geometricBounds[1]; // sort by x1
+            });
+
+            // if(count > 1){abbreviations[key]}
+
+            for (var i = 0; i < graphs.length; i++) {
+                var label = "";
+                var graph = graphs[i];
+
+                if (graphs.length == 2) {
+                    if (i == 0) {
+                        if (count > 1) { label = abbreviations[key] + abbreviations["left"]; } else { label = abbreviations["left"] }
+                    } else {
+                        if (count > 1) { label = abbreviations[key] + abbreviations["right"]; } else { label = abbreviations["right"] }
+                    }
+                }
+                else if (graphs.length == 3) {
+                    if (i == 0) {
+                        if (count > 1) { label = abbreviations[key] + abbreviations["left"]; } else { label = abbreviations["left"] }
+                    } else if (i == 1) {
+                        label = "middle";
+                    } else {
+                        if (count > 1) { label = abbreviations[key] + abbreviations["right"]; } else { label = abbreviations["right"] }
+                    }
+                }
+                else if (graphs.length == 4) {
+                    if (i == 0) {
+                        if (count > 1) { label = abbreviations[key] + abbreviations["left"]; } else { label = abbreviations["left"] }
+                    } else if (i == 1) {
+                        if (count > 1) { label = abbreviations[key] + abbreviations["left_middle"]; } else { label = abbreviations["left_middle"] }
+                    } else if (i == 2) {
+                        if (count > 1) { label = abbreviations[key] + abbreviations["right_middle"]; } else { label = abbreviations["right_middle"] }
+                    } else {
+                        if (count > 1) { label = abbreviations[key] + abbreviations["right"]; } else { label = abbreviations["right"] }
+                    }
+                }
+                else label = "pos_" + (i + 1);
+
+                // $.writeln(label + ' (.) ' + graph.itemLink.name)
+                myDGraphics[graph.itemLink.linkXmp.copyrightNotice].pos = label
+            }
+        }
+
     }
 }
